@@ -1,0 +1,198 @@
+SYSTEM AND METHOD FOR REAL-TIME GEOTHERMAL AND THERMAL POWER GRID ASSET PROTECTION VIA GEOSPATIAL WEATHER TELEMETRY AND DYNAMIC HAZARD ASSESSMENT
+
+================================================================================
+1. FIELD OF THE INVENTION
+================================================================================
+
+The present invention relates generally to electrical power grid telemetry, power generation asset protection, and geospatial hazard monitoring. More specifically, the invention relates to an integrated system and computer-implemented method for real-time monitoring of geothermal, thermal, and extra-high-voltage (EHV/UHV) electrical infrastructure across wide geographic spans (such as the Indian Power Grid), dynamically assessing weather hazards (extreme precipitation, high wind speeds, and ambient thermal stress), and dispatching spatial grid stability alerts.
+
+
+================================================================================
+2. BACKGROUND OF THE INVENTION
+================================================================================
+
+Thermal and geothermal power generation assets, high-voltage substations (e.g., 400 kV and 765 kV), and cross-country power transmission lines form the critical backbone of national energy distribution networks. However, these assets are highly susceptible to severe meteorological hazards:
+
+1. Extreme Precipitation (>= 30 mm/h): Heavy rainfall can induce flash flooding around transformer yards, severe boiler/cooling system thermal shock, coal yard washout, and insulator flashover across high-voltage transmission lines.
+2. High Wind Speeds (>= 50 km/h): Strong wind gusts induce conductor galloping, structural tower damage, tree contact, and mechanical stress on air-cooled condensers in geothermal/thermal units.
+3. Extreme Thermal Stress (>= 43.0 °C): Excessive ambient temperatures degrade condenser efficiency, increase thermal backpressure in geothermal turbines, cause line sag due to conductor thermal expansion, and trip transformer thermal protection circuits.
+
+Conventional grid telemetry systems rely on isolated, static weather updates or low-frequency manual meteorological reports. They fail to dynamically map weather vectors directly to grid topology (plants, substations, and line midpoints), suffer from API latency when monitoring hundreds of distributed coordinates, and lack automated multi-parameter hazard threshold evaluation for transmission line endpoints. 
+
+There is an urgent technical need for a high-performance, asynchronous, multi-threaded grid monitoring architecture capable of spatial feature caching, real-time bulk weather vector evaluation, midpoint line hazard dynamic querying, and low-latency GIS visualization.
+
+
+================================================================================
+3. OBJECTIVES OF THE INVENTION
+================================================================================
+
+The primary objectives of the present invention are to:
+
+1. Provide Automated Geospatial Grid Asset Telemetry: Dynamically query and cache power generation assets (coal, gas, oil, geothermal/thermal), EHV/UHV substations, and high-voltage transmission line geometries from OpenStreetMap (OSM) via Overpass API mirrors.
+2. Implement Asynchronous Multi-Threaded Weather Telemetry: Parallelize weather API payload requests across distributed grid nodes using a multi-worker ThreadPoolExecutor to minimize network latencies across large asset fleets.
+3. Enable Multi-Tier Intelligent Caching: Maintain a 24-hour persistent SQLite database cache for static spatial topology, alongside a 15-minute memory TTL cache for grid-wide weather telemetry, a 5-minute cache for point/radius queries, and a 30-minute cache for 3-day hourly forecasts.
+4. Execute Real-Time Automated Risk Assessment: Dynamically evaluate multi-variable weather vectors against customizable safety thresholds for precipitation, wind speed, and ambient temperature, automatically generating risk indicators ("Safe", "Warning", "Critical").
+5. Formulate Transmission Line Terminal & Midpoint Hazard Proximity: Determine transmission line vulnerability by performing Haversine distance calculations between line endpoints/midpoints and surrounding compromised grid nodes.
+6. Deliver a High-Performance Dark-Glassmorphic GIS Interface: Provide an intuitive web dashboard incorporating Leaflet marker clustering, visual voltage coding (765 kV fuchsia, 400 kV cyan, hazard red), search filtering, line weather popups, and 3-day hourly weather forecast views.
+
+
+================================================================================
+4. SUMMARY OF THE INVENTION
+================================================================================
+
+The present invention discloses a system and method for real-time geospatial monitoring, weather risk evaluation, and asset protection across power grid infrastructure.
+
+The software architecture consists of three primary tiers:
+
+--------------------------------------------------------------------------------
+                         CLIENT DASHBOARD (GIS UI)                              
+ - Leaflet.js Dark Mode Canvas     - Dynamic Filtering & Live Search            
+ - Marker Clustering               - Midpoint & Terminal Weather Popups         
+ - Real-Time Hazard Feed           - Interactive 3-Day Hourly Forecast          
+--------------------------------------------------------------------------------
+                                      ^
+                                      | HTTP / JSON REST APIs
+                                      v
+--------------------------------------------------------------------------------
+                        FLASK BACKEND ENGINE (app.py)                           
+ - REST Endpoints (/api/plants, /api/substations, /api/lines, /api/weather)     
+ - Dynamic Alert Summary Generator  - Forecast & Midpoint Query Handlers        
+--------------------------------------------------------------------------------
+           |                                                      |
+           v                                                      v
+------------------------------------    ----------------------------------------
+  SQLITE DB CACHE LAYER (db.py)          MULTI-THREADED WEATHER CLIENT          
+  - Overpass API Mirror Fetcher          (weather_client.py)                    
+  - Tables: plants, substations,         - ThreadPoolExecutor (8 Workers)       
+    lines, cache_metadata                - Bulk 50-Node API Requests            
+  - Precision Geometry Compression       - 15m / 5m / 30m Multi-Tier Caching    
+  - 24-Hour Cache Refresh Cycle          - Automated Threshold Evaluation       
+------------------------------------    ----------------------------------------
+
+1. Database & Spatial Ingestion Tier (db.py): Manages SQLite persistent storage (plants.db). Automatically fetches thermal plants, substations (>= 400 kV), and transmission lines across target coordinates (8.0°N - 37.0°N, 68.0°E - 97.0°E). Geometries are compressed to 4 decimal precision to optimize payload size.
+2. Asynchronous Telemetry & Alert Tier (weather_client.py): Uses an 8-worker thread pool to query weather telemetry in 50-node bulk chunks. Evaluates parameters against default thresholds (Rain >= 30 mm/h, Wind >= 50 km/h, Temp >= 43.0 °C).
+3. Application & User Interface Tier (app.py, templates/index.html, static/js/app.js): Flask WSGI web application serving a responsive dark glassmorphic GIS map canvas. Features spatial filtering, marker clustering, alert notifications, line midpoint weather fetching, and detailed 3-day weather forecasts.
+
+
+================================================================================
+5. BRIEF DESCRIPTION OF THE DRAWINGS
+================================================================================
+
+- FIG. 1 is an architectural system block diagram illustrating data pipelines between external spatial mirrors, SQLite storage, the multi-threaded weather client, Flask API backend, and GIS UI.
+- FIG. 2 is a flowchart illustrating the multi-threaded weather fetching and multi-tier memory caching mechanism.
+- FIG. 3 is a schematic diagram illustrating spatial alignment for transmission line terminal substation matching using the Haversine formula and dynamic midpoint weather interpolation.
+- FIG. 4 is a decision flow diagram demonstrating the multi-variable threshold evaluation logic for classifying grid nodes into Safe, Warning, and Critical alert states.
+- FIG. 5 is an exemplary UI dashboard mock representation showing the dark-mode GIS map, cluster markers, transmission line overlays, statistics cards, filter toggles, alert feed, and forecast popup modal.
+
+
+================================================================================
+6. DETAILED DESCRIPTION OF THE INVENTION
+================================================================================
+
+6.1 Architectural Breakdown
+---------------------------
+
+A. Database Management Engine (db.py)
+The database module initializes and manages an SQLite relational database `plants.db` containing four primary tables:
+1. `plants`: Stores plant ID, name, fuel type (Coal, Gas, Oil, Other/Thermal), latitude, longitude, operator, output capacity, and raw tags.
+2. `substations`: Stores substation ID, name, latitude, longitude, operating voltage (400 kV, 765 kV), operator, and raw tags.
+3. `lines`: Stores line ID, name, voltage, operator, and JSON-encoded coordinate geometries.
+4. `cache_metadata`: Stores cache synchronization timestamps (`last_fetch`).
+
+The module queries high-availability Overpass API mirrors (lz4.overpass-api.de, z.overpass-api.de, overpass-api.de, overpass.kumi.systems) with fallback handling. Coordinate points are compressed using:
+  Lat_compressed = round(Lat, 4)
+  Lon_compressed = round(Lon, 4)
+
+B. Parallelized Weather Processing Engine (weather_client.py)
+The weather module achieves low latency via parallel execution:
+- Bulk Request Partitioning: Divides N grid assets into batches of size S = 50.
+- Thread Pool Execution: Spawns an 8-worker thread pool (ThreadPoolExecutor(max_workers=8)).
+- Multi-Tier TTL Cache:
+  * Global Grid Telemetry TTL: 900 seconds (15 minutes).
+  * Point Telemetry TTL: 300 seconds (5 minutes).
+  * Forecast Data TTL: 1800 seconds (30 minutes).
+
+C. Backend RESTful Application Service (app.py)
+The Flask web service handles HTTP requests and provides compatibility shims for Python builds (`pkgutil.get_loader` shim). Main REST endpoints include:
+- GET /api/plants: Returns all cached thermal generation plants.
+- GET /api/substations: Returns all EHV/UHV substations.
+- GET /api/lines: Returns line geometries.
+- GET /api/weather: Evaluates live weather telemetry against thresholds (rain_threshold, wind_threshold, force_refresh).
+- GET /api/weather_point: Returns weather telemetry at specific (Lat, Lon) coordinates.
+- GET /api/weather_forecast: Retrieves 3-day hourly forecasts.
+
+D. GIS Front-End Engine (index.html & app.js)
+The user interface in templates/index.html and static/js/app.js renders a dark glassmorphic web dashboard using Leaflet.js. Features include:
+- Cluster Markers: Grouping dense node clusters into alert-aware icons.
+- Voltage Color Coding: High-voltage lines are rendered with distinct styling (765 kV in Fuchsia #d946ef, 400 kV in Cyan #06b6d4, hazard lines in Red #ef4444 with glowing pulsing animations).
+- Interactive Forecast & Telemetry Popups: Tabbed modal popups allowing users to switch seamlessly between "Current Conditions" and "3-Day Hourly Forecasts" (filtered to 3-hour increments).
+
+
+6.2 Key Mathematical & Algorithmic Formulations
+----------------------------------------------
+
+1. Haversine Distance Formula for Proximity & Line Matching:
+To match transmission line endpoints to nearby substations/plants within a max threshold distance d_max = 15 km, the system computes great-circle distance:
+
+  a = sin^2(delta_lat / 2) + cos(lat1) * cos(lat2) * sin^2(delta_lon / 2)
+  c = 2 * atan2(sqrt(a), sqrt(1 - a))
+  d = R * c
+
+where lat1, lat2 are latitudes in radians, delta_lat = lat2 - lat1, delta_lon = lon2 - lon1, and Earth radius R = 6371 km.
+
+2. Multi-Variable Hazard Evaluation Algorithm:
+For each grid node i, weather vectors {R_i, W_i, T_i} (Precipitation rate in mm/h, Wind speed in km/h, Temperature in °C) are evaluated against thresholds {T_R, T_W, T_T}:
+
+  Severity(R_i):
+    Critical  : R_i >= 1.5 * T_R
+    Warning   : T_R <= R_i < 1.5 * T_R
+    Safe      : R_i < T_R
+
+  Severity(W_i):
+    Critical  : W_i >= 1.5 * T_W
+    Warning   : T_W <= W_i < 1.5 * T_W
+    Safe      : W_i < T_W
+
+  AlertState_i = (R_i >= T_R) OR (W_i >= T_W) OR (T_i >= 43.0 °C)
+
+3. Grid At-Risk Rate Calculation:
+  At-Risk Rate (%) = [(N_alert_plants + N_alert_substations) / (N_total_plants + N_total_substations)] * 100
+
+
+================================================================================
+7. CLAIMS
+================================================================================
+
+What is claimed is:
+
+1. A system for real-time geospatial weather risk assessment and asset monitoring across an electrical power grid, comprising:
+   - a database storing spatial topologies of power generation assets, extra-high-voltage substations, and transmission lines;
+   - an asynchronous weather telemetry client configured to partition grid nodes into bulk coordinate chunks and fetch live weather parameters via a multi-worker thread pool;
+   - a risk evaluation engine executing multi-variable threshold comparisons on precipitation rate, wind speed, and temperature to calculate node alert states; and
+   - a GIS web interface displaying real-time node cluster markers, voltage-coded transmission line polylines, line midpoint weather telemetry popups, and dynamic hazard feeds.
+
+2. The system of claim 1, wherein said database updates spatial infrastructure data using an automatic multi-mirror Overpass API query fallback mechanism and compresses geometry coordinate precision to 4 decimal places.
+
+3. The system of claim 1, wherein said asynchronous weather client uses a ThreadPoolExecutor with 8 concurrent workers executing bulk POST payloads containing up to 50 location queries per request.
+
+4. The system of claim 1, wherein said weather client implements a multi-tier memory TTL cache comprising a 15-minute global grid telemetry cache, a 5-minute radius point query cache, and a 30-minute 3-day forecast cache.
+
+5. The system of claim 1, wherein transmission lines are dynamically evaluated for grid warnings by computing Haversine distances between terminal line coordinates and active alert grid nodes within a 15 km proximity threshold.
+
+6. The system of claim 1, wherein the GIS interface dynamically requests midpoint weather telemetry for a selected transmission line by calculating the geographical midpoint coordinate of the line polyline and issuing an asynchronous point weather API query upon popup instantiation.
+
+7. A computer-implemented method for protecting thermal and geothermal power generation assets from weather hazards, comprising:
+   - retrieving power plant, substation, and transmission line topologies from a persistent SQLite cache;
+   - dispatching parallelized bulk HTTP requests to a weather API service to retrieve real-time weather vectors;
+   - evaluating weather vectors against precipitation thresholds (>= 30 mm/h), wind thresholds (>= 50 km/h), and temperature thresholds (>= 43.0 °C);
+   - assigning warning and critical hazard states to affected grid elements; and
+   - updating an interactive Leaflet dark-mode map canvas displaying live threat statistics and 3-day hourly forecasts.
+
+
+================================================================================
+8. ABSTRACT
+================================================================================
+
+A system and method for real-time geospatial weather monitoring, risk assessment, and asset protection across geothermal, thermal, and extra-high-voltage (EHV/UHV) power grid infrastructure are disclosed. The system includes an SQLite spatial database caching thermal power generation plants, substations (400 kV, 765 kV), and transmission lines across target regions. A multi-threaded weather client utilizes an 8-worker thread pool to query bulk weather telemetry in 50-location batches with multi-tier TTL caching (15-min global, 5-min point, 30-min forecast).
+
+A risk evaluation engine dynamically assesses rainfall rate (>= 30 mm/h), wind speed (>= 50 km/h), and ambient heat (>= 43.0 °C) parameters to assign alert states ("Safe", "Warning", "Critical") and identify at-risk transmission lines via Haversine distance proximity matching and line midpoint dynamic weather querying. A dark glassmorphic GIS dashboard provides Leaflet marker clustering, voltage color-coded line rendering, search filters, dynamic alert feeds, and 3-day hourly weather forecast popups.

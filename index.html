@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ThermalWatch — India Power Grid Weather Monitor</title>
+    <meta name="description" content="Real-time weather alert monitoring for thermal power plants across India. Live data from WeatherAPI.com.">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+    <!-- Leaflet MarkerCluster CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+
+    <!-- App CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="dashboard-container">
+
+    <!-- ===================== SIDEBAR ===================== -->
+    <aside class="sidebar">
+        <header class="sidebar-header">
+            <div class="logo-area">
+                <div class="logo-icon"><i class="fa-solid fa-bolt-lightning"></i></div>
+                <div>
+                    <h1>ThermalWatch</h1>
+                    <p class="subtitle">India Power Grid · Live Weather Alerts</p>
+                </div>
+            </div>
+        </header>
+
+        <div class="sidebar-content">
+            <!-- Stats Row -->
+            <section class="stats-section">
+                <div class="stat-card">
+                    <div class="stat-icon coal-bg"><i class="fa-solid fa-industry"></i></div>
+                    <div class="stat-details">
+                        <span class="stat-val" id="stat-total-plants">--</span>
+                        <span class="stat-lbl">Thermal Plants</span>
+                    </div>
+                </div>
+                <div class="stat-card alert-highlight" id="alert-card-container">
+                    <div class="stat-icon alert-bg" id="alert-icon-box">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                    <div class="stat-details">
+                        <span class="stat-val text-red" id="stat-active-alerts">--</span>
+                        <span class="stat-lbl">Active Alerts</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon rate-bg"><i class="fa-solid fa-shield-halved"></i></div>
+                    <div class="stat-details">
+                        <span class="stat-val" id="stat-threat-rate">--</span>
+                        <span class="stat-lbl">At-Risk Rate</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Live Weather Conditions Summary -->
+            <section class="weather-summary-panel card-glass">
+                <h3 class="section-title"><i class="fa-solid fa-satellite-dish"></i> Live Conditions</h3>
+                <div class="weather-grid">
+                    <div class="wx-card" id="wx-avg-temp">
+                        <i class="fa-solid fa-temperature-three-quarters text-orange"></i>
+                        <div class="wx-info">
+                            <span class="wx-val" id="wxval-temp">--</span>
+                            <span class="wx-lbl">Avg Temp</span>
+                        </div>
+                    </div>
+                    <div class="wx-card" id="wx-max-wind">
+                        <i class="fa-solid fa-wind text-cyan"></i>
+                        <div class="wx-info">
+                            <span class="wx-val" id="wxval-wind">--</span>
+                            <span class="wx-lbl">Max Wind</span>
+                        </div>
+                    </div>
+                    <div class="wx-card" id="wx-rain">
+                        <i class="fa-solid fa-cloud-rain text-blue"></i>
+                        <div class="wx-info">
+                            <span class="wx-val" id="wxval-rain">--</span>
+                            <span class="wx-lbl">Max Rain</span>
+                        </div>
+                    </div>
+                    <div class="wx-card" id="wx-humidity">
+                        <i class="fa-solid fa-droplet text-blue"></i>
+                        <div class="wx-info">
+                            <span class="wx-val" id="wxval-humidity">--</span>
+                            <span class="wx-lbl">Avg Humidity</span>
+                        </div>
+                    </div>
+                </div>
+                <!-- Alert thresholds display (informational only) -->
+                <div class="threshold-info">
+                    <i class="fa-solid fa-bell-slash"></i>
+                    Alert when Rain &ge; <strong>30 mm/h</strong> or Wind &ge; <strong>50 km/h</strong>
+                </div>
+            </section>
+
+            <!-- Filters -->
+            <section class="filters-section card-glass">
+                <h3 class="section-title"><i class="fa-solid fa-filter"></i> Filters</h3>
+
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                    <input type="text" id="search-input" placeholder="Search plant name or operator...">
+                </div>
+
+                <div class="status-filters">
+                    <button class="btn-filter active" data-filter="all">All</button>
+                    <button class="btn-filter" data-filter="alerts"><span class="badge-dot red"></span> Alerts Only</button>
+                    <button class="btn-filter" data-filter="safe"><span class="badge-dot green"></span> Safe Only</button>
+                </div>
+
+                <div class="type-toggles">
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="toggle-coal" checked>
+                        <span class="checkmark coal-border"></span>
+                        <span class="type-name"><i class="fa-solid fa-fire-flame-simple text-orange"></i> Coal</span>
+                        <span class="type-count" id="count-coal">0</span>
+                    </label>
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="toggle-gas" checked>
+                        <span class="checkmark gas-border"></span>
+                        <span class="type-name"><i class="fa-solid fa-gas-pump text-cyan"></i> Gas</span>
+                        <span class="type-count" id="count-gas">0</span>
+                    </label>
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="toggle-oil" checked>
+                        <span class="checkmark oil-border"></span>
+                        <span class="type-name"><i class="fa-solid fa-droplet text-yellow"></i> Oil</span>
+                        <span class="type-count" id="count-oil">0</span>
+                    </label>
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="toggle-other" checked>
+                        <span class="checkmark other-border"></span>
+                        <span class="type-name"><i class="fa-solid fa-ellipsis text-gray"></i> Other</span>
+                        <span class="type-count" id="count-other">0</span>
+                    </label>
+                </div>
+
+                <div class="element-toggles" style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.06)">
+                    <h4 style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-muted);margin-bottom:10px">Grid Layers</h4>
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="toggle-substations" checked>
+                        <span class="checkmark substation-border"></span>
+                        <span class="type-name"><i class="fa-solid fa-network-wired text-purple"></i> Substations</span>
+                        <span class="type-count" id="count-substations">0</span>
+                    </label>
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="toggle-lines" checked>
+                        <span class="checkmark line-border"></span>
+                        <span class="type-name"><i class="fa-solid fa-route text-cyan"></i> Transmission Lines</span>
+                        <span class="type-count" id="count-lines">0</span>
+                    </label>
+                </div>
+            </section>
+
+            <!-- Live Alert Feed -->
+            <section class="feed-section">
+                <div class="feed-header">
+                    <h3 class="section-title"><i class="fa-solid fa-bell"></i> Alert Feed</h3>
+                    <span class="alert-count-pill" id="feed-count">0 alerts</span>
+                </div>
+                <div class="feed-list" id="alerts-feed-list">
+                    <div class="empty-feed">
+                        <i class="fa-solid fa-satellite-dish text-cyan pulse-glow"></i>
+                        <p>Fetching live weather data...</p>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Footer -->
+        <footer class="sidebar-footer">
+            <div class="cache-status">
+                <i class="fa-regular fa-clock text-muted"></i>
+                <span class="status-time">Updated: <span id="last-update-time">--</span></span>
+            </div>
+            <button id="btn-refresh" class="btn-refresh-action">
+                <i class="fa-solid fa-arrows-rotate" id="refresh-icon"></i> Refresh
+            </button>
+        </footer>
+    </aside>
+
+    <!-- ===================== MAP ===================== -->
+    <main class="map-container-wrapper">
+        <div id="map"></div>
+
+        <!-- Map Legend -->
+        <div class="map-hud-legend card-glass">
+            <h4>Legend</h4>
+            <div class="legend-grid">
+                <div class="legend-item"><span class="legend-dot coal-dot"></span> Coal</div>
+                <div class="legend-item"><span class="legend-dot gas-dot"></span> Gas</div>
+                <div class="legend-item"><span class="legend-dot oil-dot"></span> Oil</div>
+                <div class="legend-item"><span class="legend-dot other-dot"></span> Other</div>
+                <div class="legend-item"><span class="legend-square substation-legend-icon"></span> Substation</div>
+                <div class="legend-item"><span class="legend-line line-765-legend"></span> 765 kV Line</div>
+                <div class="legend-item"><span class="legend-line line-400-legend"></span> 400 kV Line</div>
+                <div class="legend-item"><span class="legend-dot alert-dot pulse"></span> Alert Active</div>
+                <div class="legend-item"><span class="legend-line alert-line-legend pulse"></span> Affected Line</div>
+            </div>
+        </div>
+
+        <!-- Loading overlay -->
+        <div class="map-loading-overlay" id="map-loading">
+            <div class="loading-spinner"></div>
+            <p>Loading plant data...</p>
+        </div>
+    </main>
+</div>
+
+<!-- Leaflet -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<!-- App JS -->
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
